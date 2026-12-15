@@ -85,15 +85,6 @@ pre,.scroll{overflow-x:auto}
   </div>
 </header>
 <main class="wrap">
-  <section class="card hide" id="codeBox">
-    <h2>입력 코드</h2>
-    <form id="codeForm" class="actions" style="margin-top:0">
-      <label for="code" style="flex-basis:100%">관리자에게 받은 코드를 입력하세요. 이 브라우저에 기억됩니다.</label>
-      <input id="code" type="password" autocomplete="off" style="flex:1 1 200px;width:auto">
-      <button class="primary" type="submit">확인</button>
-    </form>
-  </section>
-
   <section class="card">
     <h2>오늘의 결과 입력</h2>
     <form id="f" novalidate>
@@ -333,21 +324,19 @@ $("#f").addEventListener("submit",async ev=>{
 /* ---- 저장소: Google Apps Script 웹 앱 ---- */
 // TODO: Apps Script를 웹 앱으로 배포한 뒤 받은 주소(https://script.google.com/macros/s/.../exec)를 넣으세요.
 const API_URL="https://script.google.com/macros/s/AKfycbxp_hJcTeY3wPE4-OuHRA1ETNpdGiXzFHFcfeiSHFBSlHqwZB6Jsu0OmAHJgxBwAhldyg/exec";
-let code="";
-try{code=localStorage.getItem("eval-code")||""}catch(e){}
-const ERR={auth:"입력 코드가 맞지 않습니다.",invalid:"입력값이 올바르지 않습니다.",bad_request:"요청 형식 오류입니다.",bad_action:"요청 형식 오류입니다."};
+const ERR={invalid:"입력값이 올바르지 않습니다.",bad_request:"요청 형식 오류입니다.",bad_action:"요청 형식 오류입니다."};
 async function api(body){
   if(!API_URL)throw new Error("API_URL이 설정되지 않았습니다. index.html의 API_URL에 Apps Script 주소를 넣어 주세요.");
   const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),15000);
   let res;
-  try{res=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({...body,code}),signal:ctl.signal})}
+  try{res=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body),signal:ctl.signal})}
   catch(e){throw new Error(e.name==="AbortError"?"서버 응답이 늦습니다.":"서버에 연결하지 못했습니다.")}
   finally{clearTimeout(t)}
   let j;try{j=await res.json()}catch(e){throw new Error("서버 응답을 읽지 못했습니다.")}
   if(!j.ok){const e=new Error(ERR[j.error]||"서버 오류입니다.");e.code=j.error;throw e}
   return j;
 }
-function lockForm(on){for(const n of $("#f").elements)n.disabled=on;$("#codeBox").classList.toggle("hide",!on)}
+function lockForm(on){for(const n of $("#f").elements)n.disabled=on}
 async function load(quiet){
   const j=await api({action:"list"});
   rows=(j.rows||[]).filter(r=>r&&r.eid&&r.date);
@@ -357,12 +346,10 @@ async function load(quiet){
   if(first&&!quiet)msg("");
 }
 async function connect(){
-  if(!code){lockForm(true);msg("입력 코드를 넣고 [확인]을 누르세요.");return}
   msg("불러오는 중…");
-  try{await load();try{localStorage.setItem("eval-code",code)}catch(e){}}
-  catch(e){ready=false;lockForm(true);if(e.code==="auth"){code="";try{localStorage.removeItem("eval-code")}catch(x){}}msg(e.message,true)}
+  try{await load()}
+  catch(e){ready=false;lockForm(true);msg(e.message,true)}
 }
-$("#codeForm").addEventListener("submit",ev=>{ev.preventDefault();code=$("#code").value.trim();connect()});
 setInterval(()=>{if(ready&&document.visibilityState==="visible")load(true).catch(()=>{})},60000);
 document.addEventListener("visibilitychange",()=>{if(ready&&document.visibilityState==="visible")load(true).catch(()=>{})});
 lockForm(true);connect();
