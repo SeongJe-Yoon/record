@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>녹화 서버 평가 일일 입력</title>
+<meta name="claude:search" content="녹화 서버 장기 평가의 일일 결과 입력 페이지. 평가자가 자기 조건을 고르고 날짜별로 CPU·메모리·GPU 사용량, 녹화 빠짐 유무, 오류 발생 유무를 입력하면 모두가 함께 보는 표에 쌓인다. 상단에는 오늘 제출 현황, 아래에는 조건별 이력이 나온다. 일일 점검표, 테스트 결과 로그 같은 형태.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6fb,#070f26);--panel:light-dark(#fff,#0f1d42);--ink:light-dark(#0b1f4b,#e8edf9);--mute:light-dark(#566186,#9aa6c8);--line:light-dark(#d9deec,#24345f);--band:#0b1f4b;--acc:#e0115f;--ok:light-dark(#0f7a4f,#4fd39a);--bad:light-dark(#c4104f,#ff5c96)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,5vw,46px);font-weight:800}
+h2{font-size:22px;margin-bottom:12px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 clamp(16px,3vw,32px)}
+header{background:var(--band);color:#fff;padding:28px 0 92px}
+header p{margin:8px 0 0;color:#c6d0ee;max-width:70ch}
+.status{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:22px}
+.chip{border:1px solid #2c4383;border-radius:10px;padding:10px 12px;background:#12295f;color:#fff;font:inherit;text-align:left;cursor:pointer;min-height:44px}
+.chip b{display:block;font-size:15px}
+.chip span{font-size:13px;color:#c6d0ee}
+.chip.done{border-color:#4fd39a}
+.chip.done span{color:#7fe4b6}
+.chip.sel{outline:3px solid var(--acc);outline-offset:1px}
+main{margin-top:-64px;padding-bottom:48px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(16px,3vw,28px);margin-bottom:20px;box-shadow:0 6px 24px rgba(11,31,75,.08)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px 20px}
+@media(max-width:720px){.grid{grid-template-columns:minmax(0,1fr)}}
+label{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
+input,select,textarea{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px}
+textarea{min-height:72px;resize:vertical}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.cond{background:var(--bg);border-radius:10px;padding:12px 14px;font-size:15px}
+.cond b{color:var(--acc)}
+.unit{position:relative}.unit input{padding-right:36px}.unit::after{content:"%";position:absolute;right:12px;top:10px;color:var(--mute)}
+.yn{display:flex;gap:8px}
+.yn button{flex:1;min-height:44px;font:inherit;font-weight:700;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;cursor:pointer}
+.yn button[aria-pressed=true].n{background:var(--ok);border-color:var(--ok);color:#fff}
+.yn button[aria-pressed=true].y{background:var(--bad);border-color:var(--bad);color:#fff}
+.full{grid-column:1/-1}
+.actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:20px}
+.primary{background:var(--acc);color:#fff;border:0;border-radius:8px;font:inherit;font-weight:700;padding:12px 26px;min-height:44px;cursor:pointer}
+.primary:disabled{opacity:.5;cursor:default}
+#msg{font-size:15px;color:var(--mute)}
+#msg.err{color:var(--bad)}
+.hide{display:none}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:13px;color:var(--mute);font-weight:700}
+th:first-child,td:first-child,td.l,th.l{text-align:left}
+td.l{white-space:normal;max-width:320px}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:13px;font-weight:700}
+.tag.y{background:var(--bad);color:#fff}.tag.n{color:var(--ok)}
+.bar{display:inline-block;height:6px;border-radius:3px;background:var(--acc);vertical-align:middle;margin-left:6px;opacity:.75}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px}
+.head select{width:auto}
+.empty{color:var(--mute);padding:16px 0}
+.ctl{display:flex;flex-wrap:wrap;gap:8px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button,.lg button{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border:0;background:var(--bg);color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--band);color:#fff;font-weight:700}
+:root[data-theme=dark] .seg button[aria-pressed=true]{background:#2c4383}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .seg button[aria-pressed=true]{background:#2c4383}}
+.lg{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 6px}
+.lg button{border:1px solid var(--line);border-radius:99px;min-height:38px;display:flex;align-items:center;gap:6px}
+.lg button i{width:12px;height:12px;border-radius:50%;display:inline-block}
+.lg button[aria-pressed=false]{opacity:.4;text-decoration:line-through}
+#chart{width:100%;height:340px;display:block;color:var(--ink)}
+#chart text{font:12px "Red Hat Text",system-ui,sans-serif;fill:var(--mute)}
+#chart .nm{font-weight:700;font-size:13px}
+.note{font-size:13px;color:var(--mute);margin:4px 0 0}
+.note b{color:var(--bad)}
+pre,.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>녹화 서버 평가 일일 입력</h1>
+    <p>평가자는 하루 한 번 자기 조건을 고르고 결과를 저장합니다. 같은 날 다시 저장하면 그날 기록이 수정됩니다.</p>
+    <div class="status" id="status"></div>
+  </div>
+</header>
+<main class="wrap">
+  <section class="card">
+    <h2>오늘의 결과 입력</h2>
+    <form id="f" novalidate>
+      <div class="grid">
+        <div>
+          <label for="eid">평가자 / 조건</label>
+          <select id="eid"></select>
+        </div>
+        <div>
+          <label for="date">평가 날짜</label>
+          <input type="date" id="date">
+        </div>
+        <div class="full cond" id="cond"></div>
+        <div>
+          <label for="cpu">CPU 사용량</label>
+          <div class="unit"><input id="cpu" type="number" inputmode="decimal" min="0" max="100" step="0.1" placeholder="예: 42.5"></div>
+        </div>
+        <div>
+          <label for="mem">메모리 사용량</label>
+          <div class="unit"><input id="mem" type="number" inputmode="decimal" min="0" max="100" step="0.1" placeholder="예: 61"></div>
+        </div>
+        <div>
+          <label for="gpu">GPU 사용량</label>
+          <div class="unit"><input id="gpu" type="number" inputmode="decimal" min="0" max="100" step="0.1" placeholder="예: 18"></div>
+        </div>
+        <div></div>
+        <div>
+          <label id="drop-l">녹화 빠짐 유무</label>
+          <div class="yn" role="group" aria-labelledby="drop-l" data-k="drop">
+            <button type="button" class="n" data-v="false" aria-pressed="false">없음</button>
+            <button type="button" class="y" data-v="true" aria-pressed="false">있음</button>
+          </div>
+        </div>
+        <div>
+          <label id="err-l">오류 발생 유무</label>
+          <div class="yn" role="group" aria-labelledby="err-l" data-k="err">
+            <button type="button" class="n" data-v="false" aria-pressed="false">없음</button>
+            <button type="button" class="y" data-v="true" aria-pressed="false">있음</button>
+          </div>
+        </div>
+        <div class="full hide" id="drop-box">
+          <label for="dropNote">녹화 빠짐 내용 (채널, 시간대 등)</label>
+          <textarea id="dropNote"></textarea>
+        </div>
+        <div class="full hide" id="err-box">
+          <label for="errNote">오류 내용 (메시지, 발생 시각 등)</label>
+          <textarea id="errNote"></textarea>
+        </div>
+        <div class="full">
+          <label for="note">비고 (선택)</label>
+          <textarea id="note"></textarea>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="primary" id="save" type="submit" disabled>저장</button>
+        <span id="msg" role="status">연결 중…</span>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="head">
+      <h2>결과 추이</h2>
+      <div class="ctl">
+        <div class="seg" id="metric">
+          <button type="button" data-v="cpu" aria-pressed="true">CPU</button>
+          <button type="button" data-v="mem" aria-pressed="false">메모리</button>
+          <button type="button" data-v="gpu" aria-pressed="false">GPU</button>
+        </div>
+        <div class="seg" id="range">
+          <button type="button" data-v="14" aria-pressed="true">14일</button>
+          <button type="button" data-v="30" aria-pressed="false">30일</button>
+          <button type="button" data-v="0" aria-pressed="false">전체</button>
+        </div>
+      </div>
+    </div>
+    <div class="lg" id="lg"></div>
+    <svg id="chart" role="img" aria-label="평가자별 사용량 추이 그래프"></svg>
+    <p class="note">큰 테두리 점(<b>●</b>)은 그날 녹화 빠짐이나 오류가 있었다는 뜻입니다. 점에 마우스를 올리면 값이 보입니다. 이름을 누르면 그래프에서 숨기거나 다시 보입니다.</p>
+    <div class="empty hide" id="cempty">그래프를 그릴 데이터가 없습니다.</div>
+  </section>
+
+  <section class="card">
+    <div class="head">
+      <h2>입력 이력</h2>
+      <select id="hist" aria-label="이력 필터"></select>
+    </div>
+    <div class="scroll"><table class="stack" id="tbl"></table></div>
+    <div class="empty hide" id="empty">아직 저장된 결과가 없습니다.</div>
+  </section>
+</main>
+<script>
+{
+const EV=[
+ {id:"e1",name:"윤성제",cpu:"ATOM16",bps:"150Mbps",mode:"분산저장",hdd:"4TB×2"},
+ {id:"e2",name:"이수정",cpu:"ATOM32",bps:"250Mbps",mode:"분산저장",hdd:"6TB×2"},
+ {id:"e3",name:"박수혜",cpu:"Intel X32",bps:"250Mbps",mode:"RAID1",hdd:"6TB×4"},
+ {id:"e4",name:"이하림",cpu:"Intel P64",bps:"520Mbps",mode:"분산저장 build",hdd:"10TB×4"},
+ {id:"e5",name:"이재윤",cpu:"AMD P64",bps:"520Mbps",mode:"분산저장 overwrite",hdd:"8TB×4"},
+ {id:"e6",name:"허준영",cpu:"Intel X64",bps:"520Mbps",mode:"RAID1 overwrite",hdd:"10TB×8"},
+ {id:"e7",name:"김시진",cpu:"AMD X64",bps:"520Mbps",mode:"RAID6 overwrite",hdd:"8TB×8"}
+];
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const label=e=>`${e.name} · ${e.cpu} ${e.bps} ${e.mode} (${e.hdd})`;
+let rows=[],db=null,yn={drop:null,err:null};
+
+$("#eid").innerHTML=EV.map(e=>`<option value="${e.id}">${esc(label(e))}</option>`).join("");
+$("#hist").innerHTML=`<option value="">전체 조건</option>`+EV.map(e=>`<option value="${e.id}">${esc(e.name)} · ${esc(e.cpu)}</option>`).join("");
+$("#date").value=today();
+try{const s=localStorage.getItem("eval-eid");if(s&&EV.some(e=>e.id===s))$("#eid").value=s}catch(e){}
+
+function setYN(k,v){
+  yn[k]=v;
+  for(const b of document.querySelectorAll(`.yn[data-k=${k}] button`))b.setAttribute("aria-pressed",String(b.dataset.v===String(v)));
+  $("#"+k+"-box").classList.toggle("hide",v!==true);
+}
+for(const g of document.querySelectorAll(".yn"))g.addEventListener("click",ev=>{const b=ev.target.closest("button");if(b)setYN(g.dataset.k,b.dataset.v==="true")});
+
+function showCond(){
+  const e=EV.find(x=>x.id===$("#eid").value);
+  $("#cond").innerHTML=`조건: <b>${esc(e.cpu)}</b> · ${esc(e.bps)} · ${esc(e.mode)} · HDD ${esc(e.hdd)} — 평가자 ${esc(e.name)}`;
+}
+function fillForm(){
+  showCond();
+  const r=rows.find(x=>x.eid===$("#eid").value&&x.date===$("#date").value);
+  for(const k of ["cpu","mem","gpu"])$("#"+k).value=r&&r[k]!=null?r[k]:"";
+  for(const k of ["dropNote","errNote","note"])$("#"+k).value=r?r[k]||"":"";
+  setYN("drop",r?r.drop:null);setYN("err",r?r.err:null);
+  if(db)msg(r?"이 날짜에 저장된 기록이 있습니다. 다시 저장하면 수정됩니다.":"");
+}
+function msg(t,err){const m=$("#msg");m.textContent=t;m.className=err?"err":""}
+
+function renderStatus(){
+  const d=today(),sel=$("#eid").value;
+  $("#status").innerHTML=EV.map(e=>{
+    const done=rows.some(r=>r.eid===e.id&&r.date===d);
+    return `<button type="button" class="chip${done?" done":""}${e.id===sel?" sel":""}" data-id="${e.id}"><b>${esc(e.name)}</b><span>${esc(e.cpu)} · ${done?"오늘 입력 완료":"오늘 미입력"}</span></button>`;
+  }).join("");
+}
+$("#status").addEventListener("click",ev=>{const b=ev.target.closest(".chip");if(!b)return;$("#eid").value=b.dataset.id;$("#date").value=today();onPick();$("#f").scrollIntoView({behavior:"smooth"})});
+
+const pct=v=>v==null||v===""?"":`${esc(v)}%<span class="bar" style="width:${Math.max(0,Math.min(100,+v))*0.4}px"></span>`;
+const tag=v=>v==null?"":v?`<span class="tag y">있음</span>`:`<span class="tag n">없음</span>`;
+function renderTable(){
+  const f=$("#hist").value;
+  const list=rows.filter(r=>!f||r.eid===f).sort((a,b)=>b.date.localeCompare(a.date)||a.eid.localeCompare(b.eid));
+  $("#empty").classList.toggle("hide",list.length>0);
+  $("#tbl").innerHTML=list.length?`<thead><tr><th>날짜</th><th class="l">평가자 / 조건</th><th>CPU</th><th>메모리</th><th>GPU</th><th>녹화 빠짐</th><th>오류</th><th class="l">내용</th></tr></thead><tbody>`+
+    list.map(r=>{const e=EV.find(x=>x.id===r.eid)||{name:r.eid,cpu:""};
+      const notes=[r.drop&&r.dropNote?"빠짐: "+r.dropNote:"",r.err&&r.errNote?"오류: "+r.errNote:"",r.note||""].filter(Boolean).map(esc).join("<br>");
+      return `<tr><td>${esc(r.date)}</td><td class="l">${esc(e.name)} · ${esc(e.cpu)} ${esc(e.mode||"")}</td><td>${pct(r.cpu)}</td><td>${pct(r.mem)}</td><td>${pct(r.gpu)}</td><td>${tag(r.drop)}</td><td>${tag(r.err)}</td><td class="l">${notes}</td></tr>`}).join("")+"</tbody>":"";
+}
+const COL=["#e0115f","#2f6fe4","#0f9d6e","#f08c00","#7a3cdc","#00a3c4","#a0702a"];
+const MN={cpu:"CPU",mem:"메모리",gpu:"GPU"};
+let metric="cpu",range=14;const hidden=new Set();
+const SVGNS="http://www.w3.org/2000/svg";
+const dayN=d=>Math.round(Date.parse(d+"T00:00:00Z")/864e5);
+const nDay=n=>new Date(n*864e5).toISOString().slice(5,10);
+function renderLegend(){
+  $("#lg").innerHTML=EV.map((e,i)=>`<button type="button" data-id="${e.id}" aria-pressed="${!hidden.has(e.id)}"><i style="background:${COL[i]}"></i>${esc(e.name)} · ${esc(e.cpu)}</button>`).join("");
+}
+$("#lg").addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;const id=b.dataset.id;hidden.has(id)?hidden.delete(id):hidden.add(id);renderLegend();drawChart()});
+for(const [sel,set] of [["#metric",v=>metric=v],["#range",v=>range=+v]])
+  $(sel).addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;set(b.dataset.v);for(const x of $(sel).children)x.setAttribute("aria-pressed",String(x===b));drawChart()});
+function el(tag,attrs,parent,text){const n=document.createElementNS(SVGNS,tag);for(const k in attrs)n.setAttribute(k,attrs[k]);if(text!=null)n.textContent=text;parent.appendChild(n);return n}
+function drawChart(){
+  const svg=$("#chart");svg.replaceChildren();
+  const W=svg.clientWidth||600,H=340,narrow=W<520;
+  const L=36,R=narrow?62:96,T=14,B=28;
+  const t0=dayN(today());
+  let data=rows.filter(r=>r[metric]!=null&&!hidden.has(r.eid));
+  if(range)data=data.filter(r=>dayN(r.date)>t0-range);
+  $("#cempty").classList.toggle("hide",data.length>0);
+  svg.style.display=data.length?"block":"none";
+  if(!data.length)return;
+  const ds=data.map(r=>dayN(r.date));
+  let x0=Math.min(...ds),x1=Math.max(...ds);
+  if(range){x0=Math.min(x0,t0-range+1);x1=Math.max(x1,t0)}
+  if(x0===x1){x0-=1;x1+=1}
+  const X=d=>L+(d-x0)/(x1-x0)*(W-L-R),Y=v=>T+(1-v/100)*(H-T-B);
+  for(const v of [0,25,50,75,100]){
+    el("line",{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:"currentColor","stroke-opacity":v?0.12:0.3},svg);
+    el("text",{x:L-6,y:Y(v)+4,"text-anchor":"end"},svg,v+"%");
+  }
+  const span=x1-x0,ticks=Math.min(narrow?4:7,span+1),step=Math.max(1,Math.ceil(span/(ticks-1||1)));
+  for(let d=x1;d>=x0;d-=step)el("text",{x:X(d),y:H-8,"text-anchor":"middle"},svg,nDay(d));
+  const ends=[];
+  EV.forEach((e,i)=>{
+    const pts=data.filter(r=>r.eid===e.id).sort((a,b)=>a.date.localeCompare(b.date));
+    if(!pts.length)return;
+    el("path",{d:pts.map((r,j)=>(j?"L":"M")+X(dayN(r.date)).toFixed(1)+","+Y(r[metric]).toFixed(1)).join(""),fill:"none",stroke:COL[i],"stroke-width":2.2,"stroke-linejoin":"round"},svg);
+    for(const r of pts){
+      const bad=r.drop||r.err;
+      const c=el("circle",{cx:X(dayN(r.date)),cy:Y(r[metric]),r:bad?6.5:3.5,style:`fill:${bad?"var(--panel)":COL[i]};stroke:${bad?"var(--bad)":COL[i]}`,"stroke-width":bad?3:1},svg);
+      el("title",{},c,`${e.name} ${r.date}\n${MN[metric]} ${r[metric]}%`+(r.drop?"\n녹화 빠짐 있음":"")+(r.err?"\n오류 있음":""));
+    }
+    const last=pts[pts.length-1];
+    ends.push({y:Y(last[metric]),x:X(dayN(last.date)),name:e.name,c:COL[i]});
+  });
+  ends.sort((a,b)=>a.y-b.y);
+  for(let k=1;k<ends.length;k++)if(ends[k].y-ends[k-1].y<15)ends[k].y=ends[k-1].y+15;
+  const over=ends.length?ends[ends.length-1].y-(H-B):0;
+  if(over>0)for(const e of ends)e.y-=over;
+  for(const e of ends)el("text",{x:W-R+8,y:e.y+4,fill:e.c,class:"nm"},svg,e.name);
+}
+const chartRO=new ResizeObserver(()=>drawChart());chartRO.observe($("#chart"));
+renderLegend();
+
+function onPick(){try{localStorage.setItem("eval-eid",$("#eid").value)}catch(e){}renderStatus();fillForm()}
+$("#eid").addEventListener("change",onPick);
+$("#date").addEventListener("change",fillForm);
+$("#hist").addEventListener("change",renderTable);
+showCond();renderStatus();
+
+const num=id=>{const v=$("#"+id).value.trim();if(v==="")return undefined;const n=Number(v);return isFinite(n)&&n>=0&&n<=100?Math.round(n*10)/10:NaN};
+$("#f").addEventListener("submit",async ev=>{
+  ev.preventDefault();
+  if(!db)return;
+  const eid=$("#eid").value,date=$("#date").value;
+  if(!date)return msg("날짜를 선택하세요.",true);
+  const v={cpu:num("cpu"),mem:num("mem"),gpu:num("gpu")};
+  for(const [k,n] of [["cpu","CPU"],["mem","메모리"],["gpu","GPU"]]){
+    if(v[k]===undefined)return msg(n+" 사용량을 입력하세요.",true),$("#"+k).focus();
+    if(Number.isNaN(v[k]))return msg(n+" 사용량은 0~100 사이 숫자여야 합니다.",true),$("#"+k).focus();
+  }
+  if(yn.drop==null)return msg("녹화 빠짐 유무를 선택하세요.",true);
+  if(yn.err==null)return msg("오류 발생 유무를 선택하세요.",true);
+  const rec={eid,date,...v,drop:yn.drop,err:yn.err,dropNote:yn.drop?$("#dropNote").value.trim():"",errNote:yn.err?$("#errNote").value.trim():"",note:$("#note").value.trim(),savedAt:new Date().toISOString()};
+  $("#save").disabled=true;msg("저장 중…");
+  try{await db.doc(`results/${date}_${eid}`).set(rec);msg("저장했습니다 ("+new Date().toLocaleTimeString("ko-KR")+").")}
+  catch(e){msg("저장하지 못했습니다. 이 페이지의 편집(Contributor 이상) 권한이 필요합니다. "+(e&&e.message?e.message:""),true)}
+  finally{$("#save").disabled=false}
+});
+
+const timer=setTimeout(()=>{if(!db)msg("저장소 연결이 늦어지고 있습니다. claude.ai에 로그인되어 있는지 확인하세요.",true)},10000);
+(async()=>{
+  try{db=await window.claude?.use("db")}catch(e){db=null}
+  if(!db){clearTimeout(timer);msg("저장소를 사용할 수 없습니다. claude.ai에 로그인한 상태로 열어 주세요.",true);return}
+  db.collection("results").onSnapshot(snap=>{
+    clearTimeout(timer);
+    rows=snap.docs.map(d=>d.data()).filter(r=>r&&r.eid&&r.date);
+    $("#save").disabled=false;
+    renderStatus();renderTable();drawChart();
+    if(document.activeElement===document.body||!$("#f").contains(document.activeElement))fillForm();
+  },err=>{clearTimeout(timer);msg("결과를 불러오지 못했습니다. "+(err&&err.message?err.message:""),true)});
+})();
+}
+</script>
+</body>
+</html>
